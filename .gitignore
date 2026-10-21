@@ -1,0 +1,21 @@
+# OS & editor
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# C++ build
+engine/build/
+cpp-engine/build/
+cpp-engine/bin/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+
+# Raw OSM cache
+data/raw/
