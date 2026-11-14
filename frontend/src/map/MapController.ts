@@ -165,4 +165,71 @@ export class MapController {
     const pts = lines.flatMap(toLatLngs);
     if (pts.length) this.map.fitBounds(L.latLngBounds(pts as L.LatLngTuple[]).pad(0.15));
   }
+
+  // ------------------------------------------------------------- animation
+  clearSearch(): void {
+    this.stopAnimation();
+    this.search.clearLayers();
+  }
+
+  /** Dim the explored-edge layer so the final routes stand out. */
+  fadeSearch(opacity = 0.18): void {
+    this.search.eachLayer((l) => (l as L.Polyline).setStyle({ opacity }));
+  }
+
+  stopAnimation(): void {
+    if (this.frame) cancelAnimationFrame(this.frame);
+    this.frame = 0;
+  }
+
+  /**
+   * Replays recorded search events. Every run advances by the same number of
+   * expanded nodes per frame, so algorithms that expand fewer nodes finish first.
+   */
+  animate(
+    runs: AnimationRun[],
+    eventsPerFrame: number,
+    onProgress: (done: number[]) => void,
+    onAllDone?: () => void,
+  ): void {
+    this.clearSearch();
+    const pos = runs.map(() => 0);
+    const finished = runs.map(() => false);
+
+    const step = () => {
+      let active = false;
+      runs.forEach((run, i) => {
+        if (finished[i]) return;
+        const end = Math.min(run.segments.length, pos[i] + eventsPerFrame);
+        if (end > pos[i]) {
+          const batch: L.LatLngExpression[][] = [];
+          for (let k = pos[i]; k < end; k++) {
+            const [pl, po, l, o] = run.segments[k];
+            batch.push([
+              [pl, po],
+              [l, o],
+            ]);
+          }
+          L.polyline(batch, {
+            renderer: this.canvas,
+            color: run.color,
+            weight: 2,
+            opacity: 0.45,
+            interactive: false,
+          }).addTo(this.search);
+          pos[i] = end;
+        }
+        if (pos[i] >= run.segments.length) {
+          finished[i] = true;
+          run.onDone?.();
+        } else {
+          active = true;
+        }
+      });
+      onProgress([...pos]);
+      this.frame = active ? requestAnimationFrame(step) : 0;
+      if (!active) onAllDone?.();
+    };
+    this.frame = requestAnimationFrame(step);
+  }
 }
