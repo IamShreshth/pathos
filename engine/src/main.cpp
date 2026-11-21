@@ -26,6 +26,7 @@
 #include "pathos/graph.hpp"
 #include "pathos/json.hpp"
 #include "pathos/routing.hpp"
+#include "pathos/traffic.hpp"
 #include "pathos/tsp.hpp"
 
 using namespace pathos;
@@ -200,7 +201,8 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    EngineContext ctx{g};
+    TrafficModel traffic(g);
+    EngineContext ctx{g, traffic};
     g_ctx = &ctx;
 
     const std::string mode = argv[2];

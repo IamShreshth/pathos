@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings
 from app.routes.api import router
+from app.routes.mobility import router as mobility_router
 from app.services.graph_manager import GraphManager
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -47,6 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"]
     )
     app.include_router(router)
+    app.include_router(mobility_router)
 
     # Serve the built React app (frontend/dist) when present, so one process runs everything.
     dist = settings.frontend_dist
