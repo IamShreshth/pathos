@@ -67,3 +67,42 @@ class TdRouteResponse(BaseModel):
     reliable: int = Field(description="Fastest candidate with P(T <= deadline) >= 1 - alpha")
     candidates: list[TdCandidate]
     duration_ms: float
+
+
+# ----------------------------------------------------------- replanning
+class ReplanRequest(BaseModel):
+    source: Coordinate
+    destination: Coordinate
+    depart_hour: float = Field(default=8.0, ge=0, lt=24)
+    type: Literal["closure", "incident"] = "closure"
+    duration_min: float = Field(default=60, gt=0, le=600)
+    event_after_s: float = Field(default=60, ge=0, le=7200)
+    edges_ahead: int = Field(default=10, ge=1, le=200)
+
+
+class ReplanStrategyOut(BaseModel):
+    arrival_s: float | None
+    travel_s: float | None
+    distance_m: float
+    expanded_nodes: int
+    duration_ms: float
+    changed: bool
+    affected: bool | None = None
+    escalated: bool | None = None
+    geometry: LineString
+
+
+class ReplanResponse(BaseModel):
+    graph_version: str
+    source: SnappedPoint
+    destination: SnappedPoint
+    type: str
+    depart_s: float
+    event_s: float
+    duration_s: float
+    event_point: Coordinate
+    disrupted: list[LineString]
+    original: ReplanStrategyOut
+    static: ReplanStrategyOut
+    full: ReplanStrategyOut
+    selective: ReplanStrategyOut
