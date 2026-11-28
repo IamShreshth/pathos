@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "./api/client";
 import type { Algorithm, Coordinate, GraphMetadata, GraphSummary, RouteResponse, TourResponse, Weight } from "./api/types";
 import { AreaPanel, OutsideNotice } from "./components/AreaPanel";
+import { DisruptionPanel } from "./components/DisruptionPanel";
+import { FleetPanel } from "./components/FleetPanel";
+import { ReliablePanel } from "./components/ReliablePanel";
 import { RoutePanel } from "./components/RoutePanel";
 import { TourPanel } from "./components/TourPanel";
 import { ALGO_COLOR, ALGO_LABEL, TOUR_COLOR, km, minutes } from "./format";
@@ -9,7 +12,8 @@ import { type AreaPlan, inCoverage, planArea } from "./geo";
 import type { MapController } from "./map/MapController";
 import { MapView } from "./map/MapView";
 
-type Mode = "route" | "tour";
+type Mode = "route" | "tour" | "reliable" | "disrupt" | "fleet";
+const PANEL_MODES: Mode[] = ["reliable", "disrupt", "fleet"];
 const ALL: Algorithm[] = ["bfs", "dijkstra", "astar"];
 
 export default function App() {
@@ -40,7 +44,6 @@ export default function App() {
 
   const requestId = useRef(0);
 
-  // Pathos 2.0 panels own their points; the map click is forwarded to the active panel.
   const modeClick = useRef<((c: Coordinate) => void) | null>(null);
   const register = useCallback((h: ((c: Coordinate) => void) | null) => {
     modeClick.current = h;
@@ -130,6 +133,10 @@ export default function App() {
         const points =
           mode === "route" ? (source && !destination ? [source, c] : [c]) : mode === "tour" ? [...stops, c] : [c];
         setOutside(planArea(points, c, radius, meta.max_area_radius_m));
+        return;
+      }
+      if (PANEL_MODES.includes(mode)) {
+        modeClick.current?.(c);
         return;
       }
       if (mode === "route") {
@@ -313,6 +320,9 @@ export default function App() {
             [
               ["route", "Routes"],
               ["tour", "Tour"],
+              ["reliable", "Reliability"],
+              ["disrupt", "Disruption"],
+              ["fleet", "Fleet"],
             ] as [Mode, string][]
           ).map(([m, label]) => (
             <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? "active" : ""} onClick={() => switchMode(m)}>
@@ -383,6 +393,12 @@ export default function App() {
             onReplay={() => route && playRoute(route, speed)}
             onClear={clearRoute}
           />
+        ) : mode === "reliable" ? (
+          <ReliablePanel key={meta?.graph_version} ctrl={ctrl} register={register} onError={handleError} onBusy={setPanelBusy} />
+        ) : mode === "disrupt" ? (
+          <DisruptionPanel key={meta?.graph_version} ctrl={ctrl} register={register} onError={handleError} onBusy={setPanelBusy} />
+        ) : mode === "fleet" ? (
+          <FleetPanel key={meta?.graph_version} ctrl={ctrl} register={register} onError={handleError} onBusy={setPanelBusy} maxStops={meta?.max_tour_stops ?? 25} />
         ) : (
           <TourPanel
             stops={stops}

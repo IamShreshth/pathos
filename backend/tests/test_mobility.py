@@ -114,3 +114,36 @@ def test_replan(client):
     assert b["full"]["arrival_s"] <= b["selective"]["arrival_s"] + 1e-6 <= b["static"]["arrival_s"] + 1e-6
     assert b["static"]["arrival_s"] - b["original"]["arrival_s"] > 1000  # ~90 minute closure
     assert b["selective"]["affected"] is True
+
+
+def test_fleet_generate(client):
+    r = client.post("/api/v1/fleet/simulate", json={
+        "generate": {"seed": 2, "vehicles": 3, "requests": 14, "closures": 1, "incidents": 1, "window_min": 40},
+        "strategies": ["static", "selective"], "iters_per_request": 10, "mc_scenarios": 20,
+    })
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert len(b["requests"]) == 14 and len(b["vehicles"]) == 3
+    assert [x["strategy"] for x in b["results"]] == ["static", "selective"]
+    for res in b["results"]:
+        m = res["metrics"]
+        assert m["on_time"] + m["late"] + m["unserved"] == m["requests"] == 14
+        for t in res["trajectories"]:
+            times = [p[2] for p in t["points"]]
+            assert times == sorted(times)
+    assert 0 <= b["mc"]["on_time_rate"] <= 1
+    assert len(b["mc"]["per_request_on_time"]) == 14
+
+
+def test_fleet_custom_and_validation(client):
+    stops = [pt(x, y) for x, y in [(2, 2), (9, 3), (4, 9), (10, 10), (1, 7), (7, 7)]]
+    r = client.post("/api/v1/fleet/simulate", json={
+        "custom": {"depot": pt(5, 5), "stops": stops, "vehicles": 2, "dynamic_fraction": 0.3},
+        "strategies": ["full"], "iters_per_request": 10,
+    })
+    assert r.status_code == 200, r.text
+    assert len(r.json()["requests"]) == 6
+    assert client.post("/api/v1/fleet/simulate", json={}).status_code == 422
+    both = {"generate": {}, "custom": {"depot": pt(5, 5), "stops": stops}}
+    assert client.post("/api/v1/fleet/simulate", json=both).status_code == 422
+    assert client.post("/api/v1/fleet/simulate", json={"generate": {"requests": 9999}}).status_code == 422

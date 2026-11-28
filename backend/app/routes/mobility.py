@@ -158,3 +158,81 @@ def mobility_replan(body: ReplanRequest, request: Request) -> ReplanResponse:
         disrupted=[LineString(coordinates=c) for c in _road_lines(store, raw["roads"])],
         original=original, static=strat(raw["static"]), full=strat(raw["full"]), selective=strat(raw["selective"]),
     )
+
+
+# ---------------------------------------------------------------------- fleet
+@router.post("/fleet/simulate", response_model=FleetResponse)
+def fleet_simulate(body: FleetRequest, request: Request) -> FleetResponse:
+    """Run a multi-vehicle day with late requests and disruptions under several replanning strategies."""
+    settings, manager = _ctx(request)
+    active = manager.active
+    store, engine = active.store, active.engine
+    if body.generate:
+        g = body.generate
+        world: dict = {"generate": g.model_dump()}
+    else:
+        c = body.custom
+        assert c is not None
+        if len(c.stops) > settings.max_fleet_requests or c.vehicles > settings.max_fleet_vehicles:
+            raise HTTPException(status_code=422, detail="scenario is larger than this server allows")
+        depot = _snapped(store, settings, c.depot, "depot")
+        stops = [_snapped(store, settings, p, f"stop {i + 1}") for i, p in enumerate(c.stops)]
+        capacity = c.capacity or max(3.0, math.ceil(len(stops) / c.vehicles * 1.6))
+        world = {
+            "t_start": 7.5 * 3600,
+            "vehicles": [{"depot": depot.node_id, "capacity": capacity} for _ in range(c.vehicles)],
+            "requests": [{"node": s.node_id, "demand": 1} for s in stops],
+            "auto": {
+                "seed": c.seed, "window_min": c.window_min, "dynamic_fraction": c.dynamic_fraction,
+                "closures": c.closures, "incidents": c.incidents,
+            },
+        }
+    payload = {
+        "cmd": "fleet",
+        **world,
+        "strategies": body.strategies,
+        "params": {
+            "kappa": body.kappa, "beta": body.beta, "iters_per_request": body.iters_per_request,
+            "scenario": body.scenario,
+        },
+    }
+    if body.mc_scenarios:
+        payload["mc"] = {"scenarios": body.mc_scenarios, "disruptions": False}
+    t0 = time.perf_counter()
+    raw = _engine_call(lambda p: engine.command(p, timeout=settings.fleet_timeout_s), payload)
+    wall = (time.perf_counter() - t0) * 1000
+
+    def node_xy(n: int) -> tuple[float, float]:
+        return store.lats[n], store.lons[n]
+
+    vehicles = [
+        FleetVehicleOut(id=v["id"], lat=node_xy(v["depot"])[0], lon=node_xy(v["depot"])[1],
+                        capacity=v["capacity"], shift_end_s=v["shift_end"])
+        for v in raw["vehicles"]
+    ]
+    requests = [
+        FleetRequestOut(id=r["id"], lat=node_xy(r["node"])[0], lon=node_xy(r["node"])[1], demand=r["demand"],
+                        tw_start_s=r["tw_start"], tw_end_s=r["tw_end"], service_s=r["service_s"],
+                        release_s=r["release_s"])
+        for r in raw["requests"]
+    ]
+    events = [
+        FleetEventOut(time_s=e["time"], until_s=e["until"], type=e["type"], label=e["label"], factor=e["factor"],
+                      lines=_road_lines(store, e["roads"]))
+        for e in raw["events"]
+    ]
+    results = []
+    for r in raw["results"]:
+        trajs = [
+            TrajectoryOut(vehicle=t["vehicle"], points=store.timed_path(t["nodes"], t["times"]))
+            for t in r["trajectories"]
+        ]
+        metrics = {k: float(v) for k, v in r["metrics"].items() if isinstance(v, (int, float))}
+        results.append(FleetResultOut(
+            strategy=r["strategy"], metrics=metrics, outcomes=r["outcomes"], log=r["log"],
+            initial_routes=r["initial_routes"], trajectories=trajs,
+        ))
+    return FleetResponse(
+        graph_version=store.version, t_start_s=raw["t_start"], vehicles=vehicles, requests=requests,
+        events=events, results=results, mc=raw.get("mc"), wall_ms=round(wall, 1),
+    )
