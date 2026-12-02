@@ -434,6 +434,7 @@ std::string handle_json_command(const EngineContext& ctx, const std::string& lin
         if (cmd == "td_route") return cmd_td_route(ctx, req);
         if (cmd == "replan_demo") return cmd_replan(ctx, req);
         if (cmd == "fleet") return cmd_fleet(ctx, req);
+        if (cmd == "bench") return run_bench(ctx, req);
         return error_json("unknown cmd '" + cmd + "'");
     } catch (const std::exception& e) {
         return error_json(e.what());
