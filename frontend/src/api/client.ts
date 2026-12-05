@@ -4,6 +4,8 @@ import type {
   GraphMetadata,
   GraphSummary,
   OutsideCoverageDetail,
+  FleetRequestBody,
+  FleetResponse,
   ReplanResponse,
   RouteResponse,
   TdRouteResponse,
@@ -79,6 +81,8 @@ export const api = {
     destination: Coordinate,
     o: { depart_hour: number; type: "closure" | "incident"; duration_min: number; edges_ahead: number },
   ) => request<ReplanResponse>("/mobility/replan", post({ source, destination, ...o })),
+
+  fleet: (body: FleetRequestBody) => request<FleetResponse>("/fleet/simulate", post(body)),
 
   graphs: () => request<GraphSummary[]>("/graphs"),
 

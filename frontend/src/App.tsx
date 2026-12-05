@@ -44,6 +44,7 @@ export default function App() {
 
   const requestId = useRef(0);
 
+  // Pathos 2.0 panels own their points; the map click is forwarded to the active panel.
   const modeClick = useRef<((c: Coordinate) => void) | null>(null);
   const register = useCallback((h: ((c: Coordinate) => void) | null) => {
     modeClick.current = h;

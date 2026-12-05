@@ -188,15 +188,18 @@ def main() -> None:
         point = tuple(float(x) for x in args.point.split(","))  # type: ignore[assignment]
         name = args.name or "jaipur-v1"
         extra = {}
-    build_graph(
-        point=point,  # type: ignore[arg-type]
-        dist=args.dist,
-        name=name,
-        network=args.network,
-        out_dir=args.out_dir,
-        strongly_connected=args.strongly_connected,
-        extra_meta=extra,
-    )
+    try:
+        build_graph(
+            point=point,  # type: ignore[arg-type]
+            dist=args.dist,
+            name=name,
+            network=args.network,
+            out_dir=args.out_dir,
+            strongly_connected=args.strongly_connected,
+            extra_meta=extra,
+        )
+    except (PlaceNotFound, NoRoadsFound) as exc:
+        sys.exit(f"error: {exc}")
 
 
 if __name__ == "__main__":

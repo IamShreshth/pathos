@@ -169,6 +169,8 @@ def fleet_simulate(body: FleetRequest, request: Request) -> FleetResponse:
     store, engine = active.store, active.engine
     if body.generate:
         g = body.generate
+        if g.vehicles > settings.max_fleet_vehicles or g.requests > settings.max_fleet_requests:
+            raise HTTPException(status_code=422, detail="scenario is larger than this server allows")
         world: dict = {"generate": g.model_dump()}
     else:
         c = body.custom
